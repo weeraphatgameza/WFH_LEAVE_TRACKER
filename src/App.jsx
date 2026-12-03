@@ -234,38 +234,48 @@ export default function App() {
       
       const datesToAdd = [];
       const skippedDays = [];
+      const quotaFullDays = [];
 
       const totalDaysInMonth = new Date(year, month + 1, 0).getDate();
       for (let d = 1; d <= totalDaysInMonth; d++) {
         const currentLoopDate = new Date(year, month, d);
         if (currentLoopDate.getDay() === targetDayOfWeek) {
           const loopDateStr = getLocalDateStr(currentLoopDate);
-          
           const isUserDup = events.some(ev => ev.date === loopDateStr && ev.name === formName);
-          
-          let isQuotaFull = false;
-          if (userFloor === 3) {
-            const floor3WfhCount = events.filter(ev => {
-              if (ev.date !== loopDateStr || ev.type !== 'WFH') return false;
-              const evUser = TEAM_MEMBERS.find(m => m.name === ev.name);
-              return evUser && evUser.floor === 3;
-            }).length;
-            if (floor3WfhCount >= 2) isQuotaFull = true;
+
+          if (isUserDup) {
+            skippedDays.push(d);
+            continue;
           }
 
-          if (isUserDup || isQuotaFull) {
-            skippedDays.push(d);
-          } else {
-            datesToAdd.push(loopDateStr);
+          if ([3, 24].includes(userFloor)) {
+            const sameFloorWfhCount = events.filter(ev => {
+              if (ev.date !== loopDateStr || ev.type !== 'WFH') return false;
+              const evUser = TEAM_MEMBERS.find(m => m.name === ev.name);
+              return evUser && evUser.floor === userFloor;
+            }).length;
+
+            if (sameFloorWfhCount >= 2) {
+              quotaFullDays.push(d);
+            }
           }
+
+          datesToAdd.push(loopDateStr);
         }
       }
 
       if (datesToAdd.length === 0) {
-        setFormError('❌ ไม่สามารถจอง WFH รายสัปดาห์ได้ เนื่องจากชื่อซ้ำหรือโควต้าของทีมชั้น 3 เต็มหมดแล้ว');
+        setFormError('❌ ไม่สามารถจอง WFH รายสัปดาห์ได้ เนื่องจากคุณลงทะเบียนครบทุกวันแล้ว');
         setFormName(''); 
         setIsRecurring(false);
         return;
+      }
+
+      if (quotaFullDays.length > 0) {
+        const isConfirmed = window.confirm(
+          `ขณะนี้ชั้น ${userFloor} มีคน WFH ครบ 2 คนแล้ว (วันที่ ${quotaFullDays.join(', ')}) ยืนยันที่จะลง WFH เพิ่มหรือไม่`
+        );
+        if (!isConfirmed) return;
       }
 
       const generatedEvents = datesToAdd.map(dateStr => ({
@@ -281,7 +291,7 @@ export default function App() {
         setFormName('');
         setIsRecurring(false);
         if (skippedDays.length > 0) {
-          setFormError(`บันทึกสำเร็จบางส่วน! ข้ามวันที่โควต้าเต็ม/ชื่อซ้ำ: วันที่ ${skippedDays.join(', ')}`);
+          setFormError(`บันทึกสำเร็จบางส่วน! ข้ามวันที่ชื่อซ้ำ: วันที่ ${skippedDays.join(', ')}`);
         }
       }
       return;
@@ -294,18 +304,18 @@ export default function App() {
       return;
     }
 
-    if (formType === 'WFH' && userFloor === 3) {
-      const floor3WfhCount = events.filter(ev => {
+    if (formType === 'WFH' && [3, 24].includes(userFloor)) {
+      const sameFloorWfhCount = events.filter(ev => {
         if (ev.date !== selectedDateStr || ev.type !== 'WFH') return false;
         const evUser = TEAM_MEMBERS.find(m => m.name === ev.name);
-        return evUser && evUser.floor === 3;
+        return evUser && evUser.floor === userFloor;
       }).length;
 
-      if (floor3WfhCount >= 2) {
-        // 🛠️ แก้ไขหลัก: นำคำสั่งเปลี่ยนค่าว่างของตัวแปรในระบบตรวจสอบผลลัพธ์อัตโนมัติออก 
-        // เพื่อล็อกข้อความแจ้งเตือนสีแดงค้างไว้ให้ผู้ใช้งานเห็นจนกว่าจะกดเปลี่ยนชื่อด้วยตัวเอง
-        setFormError('❌ โควต้า WFH ของทีมงานชั้น 3 เต็มแล้ว (ไม่เกิน 2 คนต่อวัน) สำหรับชั้นอื่นจองเพิ่มได้ปกติครับ');
-        return;
+      if (sameFloorWfhCount >= 2) {
+        const isConfirmed = window.confirm(
+          `ขณะนี้ชั้น ${userFloor} มีคน WFH ครบ 2 คนแล้ว ยืนยันที่จะลง WFH เพิ่มหรือไม่`
+        );
+        if (!isConfirmed) return; // กดยกเลิก -> หยุดการบันทึก
       }
     }
 
